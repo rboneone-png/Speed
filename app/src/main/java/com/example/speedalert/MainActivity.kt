@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         btn.setOnClickListener {
             if (SpeedService.running) {
                 stopService(Intent(this, SpeedService::class.java))
+                blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
                 btn.postDelayed({ refresh() }, 200)
             } else {
                 val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
