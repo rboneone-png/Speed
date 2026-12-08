@@ -1,6 +1,7 @@
 package com.example.speedalert
 
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
@@ -9,6 +10,8 @@ import kotlin.math.*
 /** 3D 質感圓形車速表：斜角外環、立體錶面、弧形進度與限速標記。 */
 class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : View(c, a) {
     private var speed = 0
+    private var shown = 0f // 動畫中的顯示值，讓外圈平順移動
+    private var anim: ValueAnimator? = null
     private var limit: Int? = null
     private var over = false
     private val maxSpeed = 160
@@ -20,6 +23,12 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
 
     fun update(speed: Int, limit: Int?, over: Boolean) {
         this.speed = speed.coerceIn(0, maxSpeed); this.limit = limit; this.over = over
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(shown, this.speed.toFloat()).apply {
+            duration = 500
+            addUpdateListener { shown = it.animatedValue as Float; invalidate() }
+            start()
+        }
         invalidate()
     }
 
@@ -73,24 +82,26 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
             }
         }
 
-        // 進度弧（含底槽）
-        val arcR = face * 0.88f
-        val oval = RectF(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-        p.strokeWidth = 9f * dp; p.strokeCap = Paint.Cap.ROUND
-        p.color = Color.parseColor("#CFD8DC")
+        // 外圈速度環：沿外圈隨速度增加而填滿；超速時變紅
+        val ringR = r * 0.95f
+        val ringW = r * 0.085f
+        val oval = RectF(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+        p.style = Paint.Style.STROKE; p.strokeWidth = ringW; p.strokeCap = Paint.Cap.ROUND
+        p.color = Color.parseColor("#CFD8DC")           // 底槽
         canvas.drawArc(oval, startAngle, sweep, false, p)
-        if (speed > 0) {
-            p.color = Color.parseColor(if (over) "#E53935" else "#00ACC1")
-            p.setShadowLayer(8f * dp, 0f, 2f * dp, Color.parseColor(if (over) "#80E53935" else "#8000ACC1"))
-            canvas.drawArc(oval, startAngle, sweep * speed / maxSpeed, false, p)
+        if (shown > 0.5f) {
+            val c = if (over) "#E53935" else "#00ACC1"
+            p.color = Color.parseColor(c)
+            p.setShadowLayer(10f * dp, 0f, 2f * dp, Color.parseColor(if (over) "#99E53935" else "#9900ACC1"))
+            canvas.drawArc(oval, startAngle, sweep * shown / maxSpeed, false, p)
             p.clearShadowLayer()
         }
 
-        // 限速標記
+        // 限速標記（橫跨外圈的橘色短線）
         limit?.let {
             val rad = Math.toRadians(angle(it).toDouble())
             p.color = Color.parseColor("#FB8C00"); p.strokeWidth = 4f * dp; p.strokeCap = Paint.Cap.BUTT
-            val ra = arcR + 8f * dp; val rb = arcR - 8f * dp
+            val ra = ringR + ringW * 0.75f; val rb = ringR - ringW * 0.75f
             canvas.drawLine(cx + cos(rad).toFloat() * ra, cy + sin(rad).toFloat() * ra,
                 cx + cos(rad).toFloat() * rb, cy + sin(rad).toFloat() * rb, p)
         }
