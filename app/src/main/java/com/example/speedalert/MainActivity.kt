@@ -19,45 +19,62 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private lateinit var btn: Button
+    private lateinit var settings: SettingsStore
+    private lateinit var blink: android.animation.ObjectAnimator
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        settings = SettingsStore(this)
         btn = findViewById(R.id.toggle)
         val gauge = findViewById<GaugeView>(R.id.gauge)
         val sign = findViewById<TextView>(R.id.limitSign)
         val status = findViewById<TextView>(R.id.status)
-
         val warn = findViewById<android.widget.ImageView>(R.id.warning)
-        val blink = android.animation.ObjectAnimator.ofFloat(warn, "alpha", 1f, 0.1f).apply {
+        blink = android.animation.ObjectAnimator.ofFloat(warn, "alpha", 1f, 0.1f).apply {
             duration = 350
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
         }
-        SpeedService.listener = { kmh, lim, src, over ->
-            gauge.update(kmh, lim, over)
-            if (over) {
-                if (warn.visibility != android.view.View.VISIBLE) { warn.visibility = android.view.View.VISIBLE; blink.start() }
-            } else if (warn.visibility == android.view.View.VISIBLE) {
-                blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
-            }
-            sign.text = lim?.toString() ?: "--"
-            status.text = src
-        }
+
         applyGaugePrefs(gauge)
         gauge.post { gauge.playSweep() } // 開啟 App 時先跑一次全速動畫
-        refresh()
+
+        // 訂閱服務狀態：畫面只負責顯示，不直接依賴服務
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                SpeedStateHolder.state.collect { s ->
+                    gauge.update(s.speedKmh, s.limit, s.over)
+                    sign.text = s.limit?.toString() ?: "--"
+                    status.text = when {
+                        !s.running -> "按「開始」啟動警報"
+                        s.gps == GpsStatus.SEARCHING -> "GPS 搜尋中…"
+                        s.gps == GpsStatus.WEAK -> s.source + "（GPS 訊號弱）"
+                        else -> s.source
+                    }
+                    btn.text = if (s.running) "停止" else "開始"
+                    val show = s.over && s.running
+                    if (show && warn.visibility != android.view.View.VISIBLE) {
+                        warn.visibility = android.view.View.VISIBLE; blink.start()
+                    } else if (!show && warn.visibility == android.view.View.VISIBLE) {
+                        blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
+                    }
+                }
+            }
+        }
 
         findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(gauge) }
 
         btn.setOnClickListener {
-            if (SpeedService.running) {
+            if (SpeedStateHolder.state.value.running) {
                 stopService(Intent(this, SpeedService::class.java))
-                blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
-                btn.postDelayed({ refresh() }, 200)
             } else {
                 val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
                 if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
@@ -67,13 +84,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyGaugePrefs(g: GaugeView) {
-        val pr = getSharedPreferences("s", MODE_PRIVATE)
-        g.configure(pr.getInt("style", 0), pr.getInt("max", GaugeView.DEFAULT_MAX),
-            pr.getInt("hue", GaugeView.DEFAULT_HUE), pr.getInt("font", 0))
+        g.configure(settings.style, settings.maxSpeed, settings.hue, settings.font)
     }
 
     private fun showSettings(gauge: GaugeView) {
-        val prefs = getSharedPreferences("s", MODE_PRIVATE)
         val dp = resources.displayMetrics.density
         val pad = (20 * dp).toInt()
         val player = AlertPlayer(this)
@@ -81,28 +95,28 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "容許超速（km/h）"
-            setText(prefs.getInt("tol", 0).toString())
+            setText(settings.tolerance.toString())
         }
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, AlertPlayer.NAMES)
-            setSelection(prefs.getInt("sound", AlertPlayer.DEFAULT).coerceIn(0, AlertPlayer.NAMES.size - 1))
+            setSelection(settings.sound)
         }
         val maxSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 GaugeView.MAXES.map { "$it km/h" })
-            setSelection(GaugeView.MAXES.indexOf(prefs.getInt("max", GaugeView.DEFAULT_MAX)).coerceAtLeast(0))
+            setSelection(GaugeView.MAXES.indexOf(settings.maxSpeed).coerceAtLeast(0))
         }
         val styleSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, GaugeView.STYLES)
-            setSelection(prefs.getInt("style", 0).coerceIn(0, GaugeView.STYLES.size - 1))
+            setSelection(settings.style)
         }
         val fontSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, GaugeView.FONTS)
-            setSelection(prefs.getInt("font", 0).coerceIn(0, GaugeView.FONTS.size - 1))
+            setSelection(settings.font)
         }
         val hueBar = SeekBar(this).apply {
             max = 360
-            progress = prefs.getInt("hue", GaugeView.DEFAULT_HUE)
+            progress = settings.hue
             splitTrack = false
             progressDrawable = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -173,14 +187,12 @@ class MainActivity : AppCompatActivity() {
             .setTitle("設定")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("儲存") { _, _ ->
-                prefs.edit()
-                    .putInt("tol", input.text.toString().toIntOrNull()?.coerceIn(0, 50) ?: 0)
-                    .putInt("sound", spinner.selectedItemPosition)
-                    .putInt("max", GaugeView.MAXES[maxSpinner.selectedItemPosition])
-                    .putInt("style", styleSpinner.selectedItemPosition)
-                    .putInt("font", fontSpinner.selectedItemPosition)
-                    .putInt("hue", hueBar.progress)
-                    .apply()
+                settings.tolerance = input.text.toString().toIntOrNull() ?: 0
+                settings.sound = spinner.selectedItemPosition
+                settings.maxSpeed = GaugeView.MAXES[maxSpinner.selectedItemPosition]
+                settings.style = styleSpinner.selectedItemPosition
+                settings.font = fontSpinner.selectedItemPosition
+                settings.hue = hueBar.progress
             }
             .setNegativeButton("取消", null)
             .setOnDismissListener { player.release(); gauge.setDemo(false); applyGaugePrefs(gauge) }
@@ -191,9 +203,7 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(rc, p, r)
         if (r.isNotEmpty() && r[0] == 0) {
             ContextCompat.startForegroundService(this, Intent(this, SpeedService::class.java))
-            btn.postDelayed({ refresh() }, 200)
         }
     }
 
-    private fun refresh() { btn.text = if (SpeedService.running) "停止" else "開始" }
 }
