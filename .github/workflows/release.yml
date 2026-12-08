@@ -1,7 +1,9 @@
 name: Release APK
+# 每次合併到 main 自動建置並發布 Release（標籤自動產生為 v0.3.<執行編號>）
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -18,8 +20,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "SpeedAlert-${GITHUB_REF_NAME}.apk"
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" \
-            --title "超速警報 ${GITHUB_REF_NAME}" \
-            --notes "首版：省道牌面、臺北市表列路段、OSM、國道路線代表值。以除錯金鑰簽署，安裝前需允許未知來源。限速僅供參考，以現場標誌為準。"
-          gh release upload "$GITHUB_REF_NAME" "SpeedAlert-${GITHUB_REF_NAME}.apk" --clobber
+          TAG="v0.3.${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/debug/app-debug.apk "SpeedAlert-${TAG}.apk"
+          gh release create "$TAG" "SpeedAlert-${TAG}.apk" --target "$GITHUB_SHA" \
+            --title "超速警報 ${TAG}" \
+            --notes "自動發布。使用固定金鑰簽署，可覆蓋安裝舊版（v0.2.1 起）。限速僅供參考，以現場標誌為準。"
