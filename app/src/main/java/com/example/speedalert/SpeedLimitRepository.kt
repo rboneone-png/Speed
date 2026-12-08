@@ -1,0 +1,60 @@
+package com.example.speedalert
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.abs
+
+/** 以 OpenStreetMap Overpass API 查詢目前位置道路的 maxspeed。 */
+class SpeedLimitRepository {
+    data class Result(val limit: Int?, val estimated: Boolean)
+
+    private var lastLat = 0.0
+    private var lastLon = 0.0
+    private var cached: Result? = null
+
+    fun query(lat: Double, lon: Double): Result? {
+        // 移動未達約 ~40 公尺就沿用快取，減少請求
+        cached?.let {
+            if (abs(lat - lastLat) < 0.0004 && abs(lon - lastLon) < 0.0004) return it
+        }
+        val q = "[out:json][timeout:8];way(around:25,$lat,$lon)[highway];out tags;"
+        return try {
+            val conn = URL("https://overpass-api.de/api/interpreter?data=" +
+                URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
+            conn.connectTimeout = 6000; conn.readTimeout = 8000
+            conn.setRequestProperty("User-Agent", "SpeedAlertApp/0.1")
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val els = JSONObject(body).getJSONArray("elements")
+            var fallback: Int? = null
+            var result: Result? = null
+            for (i in 0 until els.length()) {
+                val tags = els.getJSONObject(i).optJSONObject("tags") ?: continue
+                val ms = parse(tags.optString("maxspeed"))
+                if (ms != null) { result = Result(ms, false); break }
+                if (fallback == null) fallback = defaultFor(tags.optString("highway"))
+            }
+            (result ?: Result(fallback, true)).also {
+                cached = it; lastLat = lat; lastLon = lon
+            }
+        } catch (e: Exception) { cached }
+    }
+
+    private fun parse(s: String): Int? {
+        if (s.isBlank()) return null
+        val n = Regex("\\d+").find(s)?.value?.toIntOrNull() ?: return null
+        return if (s.contains("mph")) (n * 1.609).toInt() else n
+    }
+
+    // OSM 無標註時的粗略預設值（僅供參考，請依實際路牌為準）
+    private fun defaultFor(h: String): Int? = when (h) {
+        "motorway" -> 100
+        "trunk" -> 70
+        "primary" -> 60
+        "secondary" -> 50
+        "tertiary", "unclassified" -> 40
+        "residential", "living_street" -> 30
+        else -> null
+    }
+}
