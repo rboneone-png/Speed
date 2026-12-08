@@ -130,7 +130,7 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         }
     }
 
-    private fun drawNumber(cv: Canvas, cx: Float, baseY: Float, size: Float, dp: Float, shadow: Boolean) {
+    private fun drawNumber(cv: Canvas, cx: Float, baseY: Float, size: Float, dp: Float, shadow: Boolean, kmhOffset: Float = -1f) {
         p.reset(); p.isAntiAlias = true
         p.style = Paint.Style.FILL
         p.color = if (isOver()) red else Color.BLACK
@@ -139,7 +139,7 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         cv.drawText(numberValue().toString(), cx, baseY, p)
         p.clearShadowLayer()
         p.color = Color.parseColor("#546E7A"); p.typeface = Typeface.MONOSPACE; p.textSize = 14f * dp
-        cv.drawText("km/h", cx, baseY + 22f * dp, p)
+        cv.drawText("km/h", cx, baseY + (if (kmhOffset >= 0f) kmhOffset else 22f * dp), p)
     }
 
     private fun limitMark(cv: Canvas, cx: Float, cy: Float, ra: Float, rb: Float, dp: Float) {
@@ -156,9 +156,8 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         var cy = height / 2f
         var r = min(width, height) / 2f - 16f * dp
         if (style == 4) {
-            r = min(width / 2f - 20f * dp, height * 0.72f)
-            cy = (height - r * 0.62f) / 2f + r * 0.0f
-            cy = (height - r * 1.5f) / 2f + r
+            r = min(width / 2f - 20f * dp, height * 0.78f)
+            cy = (height - r * 1.3f) / 2f + r  // 整體（半圓＋下方 km/h）垂直置中
         }
         if (r <= 0) return
         when (style) {
@@ -279,6 +278,7 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         drawTicks(cv, cx, cy, r * 0.74f, r * 0.64f, r * 0.68f, r * 0.54f, "#37474F", "#90A4AE", "#455A64", dp)
         ring(cv, cx, cy, r * 0.87f, r * 0.1f, dp, true)
         limitMark(cv, cx, cy, r * 0.87f + r * 0.075f, r * 0.87f - r * 0.075f, dp)
-        drawNumber(cv, cx, cy + r * 0.42f, r * 0.42f, dp, false)
+        // 數字放在半圓內、底線上方置中；km/h 在底線下方
+        drawNumber(cv, cx, cy - r * 0.07f, r * 0.38f, dp, false, r * 0.27f)
     }
 }
