@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 儀表弧線 -->
+    <path android:pathData="M35.62,72.38 A26,26 0 1,1 72.38,72.38"
+        android:strokeColor="#E0F7FA" android:strokeWidth="5" android:strokeLineCap="round" />
+    <!-- 超速紅色區段 -->
+    <path android:pathData="M72.38,35.62 A26,26 0 0,1 72.38,72.38"
+        android:strokeColor="#FF5252" android:strokeWidth="5" android:strokeLineCap="round" />
+    <!-- 指針 -->
+    <path android:pathData="M54,54 L68,40"
+        android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" />
+    <path android:pathData="M50,54 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" android:fillColor="#FFFFFF" />
+</vector>
