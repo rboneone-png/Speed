@@ -26,9 +26,16 @@ class SpeedService : Service() {
     private var querying = false
     private var lastAlert = 0L
 
-    companion object {
-        @Volatile var listener: ((speedKmh: Int, limit: Int?, source: String, over: Boolean) -> Unit)? = null
-        @Volatile var running = false
+    private val settings by lazy { SettingsStore(this) }
+    private var lastFix = 0L
+    // 超過 5 秒沒有定位更新 → 視為搜尋中
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (lastFix != 0L && System.currentTimeMillis() - lastFix > 5000) {
+                SpeedStateHolder.state.value = SpeedUiState(running = true, gps = GpsStatus.SEARCHING, limit = limit, source = source)
+            }
+            main.postDelayed(this, 2000)
+        }
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -46,7 +53,9 @@ class SpeedService : Service() {
         val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
             .setMinUpdateIntervalMillis(500L).build()
         fused.requestLocationUpdates(req, callback, Looper.getMainLooper())
-        running = true
+        lastFix = 0L
+        SpeedStateHolder.state.value = SpeedUiState(running = true, gps = GpsStatus.SEARCHING)
+        main.removeCallbacks(watchdog); main.postDelayed(watchdog, 2000)
         return START_STICKY
     }
 
@@ -59,18 +68,24 @@ class SpeedService : Service() {
                 querying = false
             }
         }
-        val tol = getSharedPreferences("s", MODE_PRIVATE).getInt("tol", 0)
+        val tol = settings.tolerance
         val lim = limit
         val over = lim != null && kmh > lim + tol
         if (over && System.currentTimeMillis() - lastAlert > 4000) {
             lastAlert = System.currentTimeMillis()
-            player?.play(getSharedPreferences("s", MODE_PRIVATE).getInt("sound", AlertPlayer.DEFAULT), lim)
+            player?.play(settings.sound, lim)
         }
-        main.post { listener?.invoke(kmh, lim, source, over) }
+        lastFix = System.currentTimeMillis()
+        val weak = loc.hasAccuracy() && loc.accuracy > 50f
+        SpeedStateHolder.state.value = SpeedUiState(
+            running = true, speedKmh = kmh, limit = lim, source = source, over = over,
+            gps = if (weak) GpsStatus.WEAK else GpsStatus.OK
+        )
     }
 
     override fun onDestroy() {
-        running = false
+        main.removeCallbacks(watchdog)
+        SpeedStateHolder.state.value = SpeedUiState()
         fused.removeLocationUpdates(callback)
         player?.release(); io.shutdown()
         super.onDestroy()

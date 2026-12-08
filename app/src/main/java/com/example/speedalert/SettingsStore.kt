@@ -1,0 +1,30 @@
+package com.example.speedalert
+
+import android.content.Context
+
+/** 所有使用者設定集中在這裡（沿用舊的 SharedPreferences 名稱與鍵，升級後設定不會遺失）。 */
+class SettingsStore(ctx: Context) {
+    private val sp = ctx.applicationContext.getSharedPreferences("s", Context.MODE_PRIVATE)
+
+    var tolerance: Int
+        get() = sp.getInt("tol", 0)
+        set(v) = sp.edit().putInt("tol", v.coerceIn(0, 50)).apply()
+    var sound: Int
+        get() = sp.getInt("sound", AlertPlayer.DEFAULT).coerceIn(0, AlertPlayer.NAMES.size - 1)
+        set(v) = sp.edit().putInt("sound", v).apply()
+    var maxSpeed: Int
+        get() = sp.getInt("max", GaugeView.DEFAULT_MAX)
+        set(v) = sp.edit().putInt("max", v).apply()
+    var style: Int
+        get() = sp.getInt("style", 0).coerceIn(0, GaugeView.STYLES.size - 1)
+        set(v) = sp.edit().putInt("style", v).apply()
+    var font: Int
+        get() = sp.getInt("font", 0).coerceIn(0, GaugeView.FONTS.size - 1)
+        set(v) = sp.edit().putInt("font", v).apply()
+    var hue: Int
+        get() = sp.getInt("hue", GaugeView.DEFAULT_HUE)
+        set(v) = sp.edit().putInt("hue", v).apply()
+    var keepScreenOn: Boolean
+        get() = sp.getBoolean("keepOn", false)
+        set(v) = sp.edit().putBoolean("keepOn", v).apply()
+}
