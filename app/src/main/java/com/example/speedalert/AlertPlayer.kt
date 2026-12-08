@@ -1,0 +1,68 @@
+package com.example.speedalert
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+/** 超速警報聲播放器：供背景服務與設定頁「試聽」共用。 */
+class AlertPlayer(private val ctx: Context) {
+    companion object {
+        val NAMES = listOf("短嗶聲", "雙嗶聲", "警報聲", "急促警示", "系統鬧鐘鈴聲", "語音播報", "警報聲＋語音")
+        const val DEFAULT = 6
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var tone: ToneGenerator? = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    init {
+        tts = TextToSpeech(ctx) {
+            if (it == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.TAIWAN
+                tts?.setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                )
+                ttsReady = true
+            }
+        }
+    }
+
+    fun play(option: Int, limit: Int?) {
+        when (option) {
+            0 -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
+            1 -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 500)
+            2 -> tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
+            3 -> tone?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1000)
+            4 -> ringtone()
+            5 -> speak(limit)
+            else -> { tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600); speak(limit) }
+        }
+    }
+
+    private fun ringtone() {
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: return
+        val r = RingtoneManager.getRingtone(ctx, uri) ?: return
+        r.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        r.play()
+        handler.postDelayed({ if (r.isPlaying) r.stop() }, 1500)
+    }
+
+    private fun speak(limit: Int?) {
+        if (!ttsReady) return
+        val text = if (limit != null) "您已超速，限速 $limit" else "您已超速"
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "over")
+    }
+
+    fun release() {
+        handler.removeCallbacksAndMessages(null)
+        tts?.shutdown(); tone?.release()
+    }
+}
