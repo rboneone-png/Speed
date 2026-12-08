@@ -10,7 +10,10 @@ import kotlin.math.abs
  * 限速查詢優先順序：
  * 省道牌面 > 臺北市表列路段 > OSM maxspeed > 國道路線代表值 > 臺北市法定 50 > 道路類型估計
  */
-class SpeedLimitRepository(private val official: OfficialLimits) {
+class SpeedLimitRepository(
+    private val official: OfficialLimits,
+    private val dbProvider: () -> RoadDb? = { null }
+) {
     data class Result(val limit: Int?, val source: String)
 
     private var lastLat = 0.0
@@ -19,6 +22,11 @@ class SpeedLimitRepository(private val official: OfficialLimits) {
 
     fun query(lat: Double, lon: Double): Result? {
         official.nearest(lat, lon)?.let { return Result(it, "公路總局省道速限") }
+        // 有本地圖資時優先離線查詢；失敗才退回連網
+        val db = try { dbProvider() } catch (e: Exception) { null }
+        if (db != null) {
+            try { return decide(db.query(lat, lon), lat, lon) } catch (e: Exception) { /* 退回連網 */ }
+        }
         cached?.let {
             if (abs(lat - lastLat) < 0.0004 && abs(lon - lastLon) < 0.0004) return it
         }

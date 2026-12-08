@@ -1,0 +1,29 @@
+name: Build map data
+# 從 Geofabrik 下載台灣 OSM，轉成 App 用的道路圖資 roads.bin，發布到固定的 "mapdata" Release
+on:
+  schedule: [{ cron: "0 18 * * 0" }]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/**", ".github/workflows/mapdata.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install osmium
+      - run: curl -fL -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
+      - run: python tools/build_roaddata.py taiwan.osm.pbf roads.bin
+      - run: ls -l roads.bin
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view mapdata >/dev/null 2>&1 || gh release create mapdata \
+            --prerelease --latest=false --title "道路圖資（自動更新）" \
+            --notes "由 OpenStreetMap（ODbL）資料自動產生，App 設定內『更新圖資』下載此檔。"
+          gh release upload mapdata roads.bin --clobber

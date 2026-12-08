@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -67,6 +68,25 @@ class MainActivity : AppCompatActivity() {
             text = "▶ 試聽"
             setOnClickListener { player.play(spinner.selectedItemPosition, 50) }
         }
+        val appCtx = applicationContext
+        val mapInfo = TextView(this).apply { text = MapStore.info(appCtx) }
+        val update = Button(this).apply {
+            text = "更新圖資"
+            setOnClickListener {
+                isEnabled = false
+                val self = this
+                Thread {
+                    val msg = try {
+                        MapStore.download(appCtx) { pct -> runOnUiThread { self.text = "下載中 $pct%" } }
+                        "更新完成"
+                    } catch (e: Exception) { "更新失敗：${e.message}" }
+                    runOnUiThread {
+                        self.text = "更新圖資"; self.isEnabled = true
+                        mapInfo.text = MapStore.info(appCtx) + "\n" + msg
+                    }
+                }.start()
+            }
+        }
         fun label(t: String) = TextView(this).apply { text = t; setPadding(0, pad / 2, 0, 0) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -76,10 +96,13 @@ class MainActivity : AppCompatActivity() {
             addView(label("警報聲"))
             addView(spinner)
             addView(test)
+            addView(label("道路圖資（離線查詢限速）"))
+            addView(mapInfo)
+            addView(update)
         }
         AlertDialog.Builder(this)
             .setTitle("設定")
-            .setView(box)
+            .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("儲存") { _, _ ->
                 prefs.edit()
                     .putInt("tol", input.text.toString().toIntOrNull()?.coerceIn(0, 50) ?: 0)

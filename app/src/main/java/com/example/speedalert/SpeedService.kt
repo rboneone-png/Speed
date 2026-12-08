@@ -13,7 +13,7 @@ import com.google.android.gms.location.*
 import java.util.concurrent.Executors
 
 class SpeedService : Service() {
-    private val repo by lazy { SpeedLimitRepository(OfficialLimits(this)) }
+    private val repo by lazy { SpeedLimitRepository(OfficialLimits(this)) { MapStore.get(applicationContext) } }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var fused: FusedLocationProviderClient
