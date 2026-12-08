@@ -17,7 +17,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class SpeedService : Service() {
-    private val repo = SpeedLimitRepository()
+    private val repo by lazy { SpeedLimitRepository(OfficialLimits(this)) }
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var fused: FusedLocationProviderClient
@@ -28,11 +28,12 @@ class SpeedService : Service() {
     private var tone: ToneGenerator? = null
     private var limit: Int? = null
     private var estimated = false
+    private var official = false
     private var querying = false
     private var lastAlert = 0L
 
     companion object {
-        @Volatile var listener: ((speedKmh: Int, limit: Int?, estimated: Boolean, over: Boolean) -> Unit)? = null
+        @Volatile var listener: ((speedKmh: Int, limit: Int?, estimated: Boolean, over: Boolean, official: Boolean) -> Unit)? = null
         @Volatile var running = false
     }
 
@@ -61,7 +62,7 @@ class SpeedService : Service() {
         if (!querying) {
             querying = true
             io.execute {
-                repo.query(loc.latitude, loc.longitude)?.let { limit = it.limit; estimated = it.estimated }
+                repo.query(loc.latitude, loc.longitude)?.let { limit = it.limit; estimated = it.estimated; official = it.official }
                 querying = false
             }
         }
@@ -73,7 +74,7 @@ class SpeedService : Service() {
             tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
             tts?.speak("您已超速，限速 $lim", TextToSpeech.QUEUE_ADD, null, "over")
         }
-        main.post { listener?.invoke(kmh, lim, estimated, over) }
+        main.post { listener?.invoke(kmh, lim, estimated, over, official) }
     }
 
     override fun onDestroy() {

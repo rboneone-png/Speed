@@ -7,14 +7,15 @@ import java.net.URLEncoder
 import kotlin.math.abs
 
 /** 以 OpenStreetMap Overpass API 查詢目前位置道路的 maxspeed。 */
-class SpeedLimitRepository {
-    data class Result(val limit: Int?, val estimated: Boolean)
+class SpeedLimitRepository(private val official: OfficialLimits) {
+    data class Result(val limit: Int?, val estimated: Boolean, val official: Boolean = false)
 
     private var lastLat = 0.0
     private var lastLon = 0.0
     private var cached: Result? = null
 
     fun query(lat: Double, lon: Double): Result? {
+        official.nearest(lat, lon)?.let { return Result(it, false, true) }
         // 移動未達約 ~40 公尺就沿用快取，減少請求
         cached?.let {
             if (abs(lat - lastLat) < 0.0004 && abs(lon - lastLon) < 0.0004) return it
