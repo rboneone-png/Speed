@@ -31,8 +31,19 @@ class MainActivity : AppCompatActivity() {
         val sign = findViewById<TextView>(R.id.limitSign)
         val status = findViewById<TextView>(R.id.status)
 
+        val warn = findViewById<android.widget.ImageView>(R.id.warning)
+        val blink = android.animation.ObjectAnimator.ofFloat(warn, "alpha", 1f, 0.1f).apply {
+            duration = 350
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+        }
         SpeedService.listener = { kmh, lim, src, over ->
             gauge.update(kmh, lim, over)
+            if (over) {
+                if (warn.visibility != android.view.View.VISIBLE) { warn.visibility = android.view.View.VISIBLE; blink.start() }
+            } else if (warn.visibility == android.view.View.VISIBLE) {
+                blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
+            }
             sign.text = lim?.toString() ?: "--"
             status.text = src
         }
@@ -45,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         btn.setOnClickListener {
             if (SpeedService.running) {
                 stopService(Intent(this, SpeedService::class.java))
+                blink.cancel(); warn.alpha = 1f; warn.visibility = android.view.View.GONE
                 btn.postDelayed({ refresh() }, 200)
             } else {
                 val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)

@@ -9,13 +9,14 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /** 可切換 5 種風格的車速表；外圈/指針隨速度平順移動，開啟 App 時有全速掃描動畫。 */
 class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : View(c, a) {
     companion object {
-        val STYLES = listOf("科技風", "經典指針", "極簡", "賽車分段", "半圓弧")
+        val STYLES = listOf("科技風", "復古圓盤", "雙環", "放射長短條", "橫向條", "圓點矩陣", "水波", "扇形", "數位液晶", "雷達")
         val FONTS = listOf("標準粗體", "細體", "窄體", "等寬", "襯線", "手寫斜體")
         val MAXES = listOf(100, 120, 140, 160, 180, 200, 220, 240, 260, 300)
         const val DEFAULT_MAX = 200
@@ -48,7 +49,7 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         this.maxSpeed = maxSpeed.coerceIn(60, 400)
         this.font = font.coerceIn(0, FONTS.size - 1)
         base = colorFromHue(hue)
-        if (this.style == 4) { startAngle = 180f; sweep = 180f } else { startAngle = 135f; sweep = 270f }
+        startAngle = 135f; sweep = 270f
         invalidate()
     }
 
@@ -68,7 +69,7 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         anim?.cancel()
         sweeping = true
         anim = ValueAnimator.ofFloat(0f, maxSpeed.toFloat(), 0f).apply {
-            duration = 2000
+            duration = 4500
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { shown = it.animatedValue as Float; invalidate() }
             addListener(object : AnimatorListenerAdapter() {
@@ -153,19 +154,41 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
     override fun onDraw(canvas: Canvas) {
         val dp = resources.displayMetrics.density
         val cx = width / 2f
-        var cy = height / 2f
-        var r = min(width, height) / 2f - 16f * dp
-        if (style == 4) {
-            r = min(width / 2f - 20f * dp, height * 0.78f)
-            cy = (height - r * 1.3f) / 2f + r  // 整體（半圓＋下方 km/h）垂直置中
-        }
+        val cy = height / 2f
+        val r = min(width, height) / 2f - 16f * dp
         if (r <= 0) return
         when (style) {
             0 -> drawTech(canvas, cx, cy, r, dp)
-            1 -> drawClassic(canvas, cx, cy, r, dp)
-            2 -> drawMinimal(canvas, cx, cy, r, dp)
-            3 -> drawSport(canvas, cx, cy, r, dp)
-            else -> drawHalf(canvas, cx, cy, r, dp)
+            1 -> drawRetro(canvas, cx, cy, r, dp)
+            2 -> drawDual(canvas, cx, cy, r, dp)
+            3 -> drawBars(canvas, cx, cy, r, dp)
+            4 -> drawLinear(canvas, dp)
+            5 -> drawDots(canvas, cx, cy, r, dp)
+            6 -> { drawLiquid(canvas, cx, cy, r, dp); postInvalidateOnAnimation() }
+            7 -> drawPie(canvas, cx, cy, r, dp)
+            8 -> drawLcd(canvas, dp)
+            else -> drawRadar(canvas, cx, cy, r, dp)
+        }
+    }
+
+    private fun disk(cv: Canvas, cx: Float, cy: Float, r: Float, color: Int = Color.WHITE) {
+        p.reset(); p.isAntiAlias = true
+        p.color = color
+        p.setShadowLayer(r * 0.08f, 0f, r * 0.04f, Color.parseColor("#40203040"))
+        cv.drawCircle(cx, cy, r, p); p.clearShadowLayer()
+    }
+
+    private fun arc(cv: Canvas, cx: Float, cy: Float, rr: Float, w: Float, value: Float, color: Int,
+                    track: Boolean = true, glow: Boolean = false, dp: Float = 1f) {
+        val oval = RectF(cx - rr, cy - rr, cx + rr, cy + rr)
+        p.reset(); p.isAntiAlias = true
+        p.style = Paint.Style.STROKE; p.strokeWidth = w; p.strokeCap = Paint.Cap.ROUND
+        if (track) { p.color = Color.parseColor("#CFD8DC"); cv.drawArc(oval, startAngle, sweep, false, p) }
+        if (value > 0.5f) {
+            p.color = color
+            if (glow) p.setShadowLayer(10f * dp, 0f, 2f * dp, (color and 0x00FFFFFF) or 0x99000000.toInt())
+            cv.drawArc(oval, startAngle, sweep * value.coerceAtMost(maxSpeed.toFloat()) / maxSpeed, false, p)
+            p.clearShadowLayer()
         }
     }
 
@@ -202,83 +225,232 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         }
     }
 
-    // 2. 經典指針：鉻邊白底錶面 + 會轉動的指針
-    private fun drawClassic(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+    // 2. 復古圓盤：金色邊框、米色錶面、三角指針
+    private fun drawRetro(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r, Color.parseColor("#D7B56D"))
         p.reset(); p.isAntiAlias = true
-        p.color = Color.parseColor("#ECEFF1")
-        p.setShadowLayer(r * 0.1f, r * 0.03f, r * 0.07f, Color.parseColor("#60203040"))
-        cv.drawCircle(cx, cy, r, p); p.clearShadowLayer()
         p.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r,
-            intArrayOf(Color.parseColor("#FAFAFA"), Color.parseColor("#78909C"), Color.parseColor("#ECEFF1")), null, Shader.TileMode.CLAMP)
+            intArrayOf(Color.parseColor("#FFE9A8"), Color.parseColor("#9C7A3C"), Color.parseColor("#FFD97A")), null, Shader.TileMode.CLAMP)
         cv.drawCircle(cx, cy, r, p)
         val face = r * 0.9f
-        p.shader = RadialGradient(cx, cy - face * 0.2f, face, intArrayOf(Color.WHITE, Color.parseColor("#ECEFF1")), null, Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(cx, cy, face, Color.parseColor("#FFF8E1"), Color.parseColor("#F5DEB3"), Shader.TileMode.CLAMP)
         cv.drawCircle(cx, cy, face, p); p.shader = null
-        ring(cv, cx, cy, face * 0.93f, r * 0.03f, dp, false)
-        drawTicks(cv, cx, cy, face * 0.84f, face * 0.72f, face * 0.77f, face * 0.60f, "#212121", "#757575", "#212121", dp)
-        limitMark(cv, cx, cy, face * 0.9f, face * 0.8f, dp)
+        drawTicks(cv, cx, cy, face * 0.86f, face * 0.74f, face * 0.79f, face * 0.62f, "#4E342E", "#8D6E63", "#4E342E", dp)
+        limitMark(cv, cx, cy, face * 0.92f, face * 0.80f, dp)
         drawNumber(cv, cx, cy + face * 0.52f, face * 0.26f, dp, false)
-        // 指針
         val deg = angle(shown)
-        p.reset(); p.isAntiAlias = true
-        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 3.5f * dp
-        p.color = accent()
+        val path = Path()
+        path.moveTo(px(cx, face * 0.74f, deg), py(cy, face * 0.74f, deg))
+        path.lineTo(px(cx, 6f * dp, deg + 90), py(cy, 6f * dp, deg + 90))
+        path.lineTo(px(cx, -face * 0.18f, deg), py(cy, -face * 0.18f, deg))
+        path.lineTo(px(cx, 6f * dp, deg - 90), py(cy, 6f * dp, deg - 90))
+        path.close()
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL; p.color = accent()
         p.setShadowLayer(4f * dp, 2f * dp, 3f * dp, Color.parseColor("#55000000"))
-        cv.drawLine(px(cx, -face * 0.16f, deg), py(cy, -face * 0.16f, deg), px(cx, face * 0.74f, deg), py(cy, face * 0.74f, deg), p)
-        p.clearShadowLayer()
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(cx - 3f * dp, cy - 3f * dp, r * 0.09f, Color.parseColor("#78909C"), Color.parseColor("#263238"), Shader.TileMode.CLAMP)
-        cv.drawCircle(cx, cy, r * 0.065f, p); p.shader = null
+        cv.drawPath(path, p); p.clearShadowLayer()
+        p.shader = RadialGradient(cx - 2f * dp, cy - 2f * dp, r * 0.09f, Color.parseColor("#FFE082"), Color.parseColor("#6D4C41"), Shader.TileMode.CLAMP)
+        cv.drawCircle(cx, cy, r * 0.06f, p); p.shader = null
     }
 
-    // 3. 極簡：平面白底、細圓環
-    private fun drawMinimal(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
-        p.reset(); p.isAntiAlias = true
-        p.color = Color.WHITE
-        p.setShadowLayer(r * 0.08f, 0f, r * 0.04f, Color.parseColor("#30203040"))
-        cv.drawCircle(cx, cy, r * 0.96f, p); p.clearShadowLayer()
-        ring(cv, cx, cy, r * 0.84f, r * 0.045f, dp, false)
-        curLimit()?.let {
-            val deg = angle(it.toFloat())
-            p.reset(); p.isAntiAlias = true; p.color = Color.parseColor("#FB8C00")
-            cv.drawCircle(px(cx, r * 0.84f, deg), py(cy, r * 0.84f, deg), r * 0.035f, p)
-        }
-        drawNumber(cv, cx, cy + r * 0.2f, r * 0.6f, dp, false)
+    // 3. 雙環：外環速度、內環橘色限速
+    private fun drawDual(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r * 0.97f)
+        arc(cv, cx, cy, r * 0.86f, r * 0.09f, shown, accent(), glow = true, dp = dp)
+        val lim = curLimit()
+        arc(cv, cx, cy, r * 0.68f, r * 0.04f, (lim ?: 0).toFloat(), Color.parseColor("#FB8C00"), dp = dp)
+        drawNumber(cv, cx, cy + r * 0.2f, r * 0.5f, dp, false)
     }
 
-    // 4. 賽車分段：LED 式分段條
-    private fun drawSport(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
-        p.reset(); p.isAntiAlias = true
-        p.shader = LinearGradient(cx, cy - r, cx, cy + r, Color.WHITE, Color.parseColor("#DDE5EC"), Shader.TileMode.CLAMP)
-        p.setShadowLayer(r * 0.1f, 0f, r * 0.05f, Color.parseColor("#40203040"))
-        cv.drawCircle(cx, cy, r * 0.96f, p); p.clearShadowLayer(); p.shader = null
-        val n = 50
+    // 4. 放射長短條：條越往右越長，隨速度點亮
+    private fun drawBars(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r * 0.97f)
+        val n = 60
         val lim = curLimit()
         p.reset(); p.isAntiAlias = true
-        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = r * 0.05f
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = r * 0.03f
         for (i in 0 until n) {
-            val mid = (i + 0.5f) / n * maxSpeed
-            val deg = startAngle + sweep * (i + 0.5f) / n
-            val lit = mid <= shown
+            val f = (i + 0.5f) / n
+            val deg = startAngle + sweep * f
             val isLimit = lim != null && lim >= i.toFloat() / n * maxSpeed && lim < (i + 1f) / n * maxSpeed
-            p.color = when { isLimit -> Color.parseColor("#FB8C00"); lit -> accent(); else -> Color.parseColor("#CFD8DC") }
-            val r2 = if (isLimit) r * 0.95f else r * 0.9f
-            cv.drawLine(px(cx, r * 0.74f, deg), py(cy, r * 0.74f, deg), px(cx, r2, deg), py(cy, r2, deg), p)
+            p.color = when { isLimit -> Color.parseColor("#FB8C00"); f * maxSpeed <= shown -> accent(); else -> Color.parseColor("#CFD8DC") }
+            val ro = r * (0.66f + 0.28f * f)
+            cv.drawLine(px(cx, r * 0.6f, deg), py(cy, r * 0.6f, deg), px(cx, ro, deg), py(cy, ro, deg), p)
         }
-        drawNumber(cv, cx, cy + r * 0.2f, r * 0.55f, dp, false)
+        drawNumber(cv, cx, cy + r * 0.17f, r * 0.5f, dp, false)
     }
 
-    // 5. 半圓弧：上半圓儀表 + 下方大數字
-    private fun drawHalf(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+    // 5. 橫向條：大數字 + 水平速度條（非圓形）
+    private fun drawLinear(cv: Canvas, dp: Float) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val left = 24f * dp; val right = w - 24f * dp
+        val barH = 26f * dp
+        val size = min(w * 0.3f, h * 0.4f)
+        val numY = h / 2f
+        // 數字與 km/h
         p.reset(); p.isAntiAlias = true
-        p.shader = RadialGradient(cx, cy, r, Color.WHITE, Color.parseColor("#E3EBF3"), Shader.TileMode.CLAMP)
-        p.setShadowLayer(r * 0.08f, 0f, r * 0.04f, Color.parseColor("#30203040"))
-        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
-        cv.drawArc(oval, 180f, 180f, true, p); p.clearShadowLayer(); p.shader = null
-        drawTicks(cv, cx, cy, r * 0.74f, r * 0.64f, r * 0.68f, r * 0.54f, "#37474F", "#90A4AE", "#455A64", dp)
-        ring(cv, cx, cy, r * 0.87f, r * 0.1f, dp, true)
-        limitMark(cv, cx, cy, r * 0.87f + r * 0.075f, r * 0.87f - r * 0.075f, dp)
-        // 數字放在半圓內、底線上方置中；km/h 在底線下方
-        drawNumber(cv, cx, cy - r * 0.07f, r * 0.38f, dp, false, r * 0.27f)
+        p.style = Paint.Style.FILL; p.typeface = numberTypeface(); p.textAlign = Paint.Align.CENTER; p.textSize = size
+        p.color = if (isOver()) red else Color.BLACK
+        cv.drawText(numberValue().toString(), w / 2f, numY, p)
+        p.typeface = Typeface.MONOSPACE; p.textSize = 14f * dp; p.color = Color.parseColor("#546E7A")
+        cv.drawText("km/h", w / 2f, numY + 22f * dp, p)
+        // 速度條
+        val top = numY + 44f * dp
+        val rr = barH / 2f
+        p.color = Color.parseColor("#CFD8DC")
+        p.setShadowLayer(4f * dp, 0f, 2f * dp, Color.parseColor("#30203040"))
+        cv.drawRoundRect(RectF(left, top, right, top + barH), rr, rr, p); p.clearShadowLayer()
+        val fillW = (right - left) * (shown / maxSpeed).coerceIn(0f, 1f)
+        if (fillW > 1f) {
+            p.shader = LinearGradient(left, 0f, right, 0f, Color.parseColor("#B2EBF2").let { (accent() and 0x00FFFFFF) or 0x66000000 }, accent(), Shader.TileMode.CLAMP)
+            cv.drawRoundRect(RectF(left, top, left + max(fillW, barH), top + barH), rr, rr, p); p.shader = null
+        }
+        curLimit()?.let {
+            val x = left + (right - left) * it / maxSpeed.toFloat()
+            p.color = Color.parseColor("#FB8C00"); p.strokeWidth = 4f * dp; p.style = Paint.Style.STROKE
+            cv.drawLine(x, top - 6f * dp, x, top + barH + 6f * dp, p)
+        }
+        // 刻度數字
+        p.reset(); p.isAntiAlias = true; p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.MONOSPACE
+        p.textSize = 11f * dp; p.color = Color.parseColor("#455A64")
+        val ms = majorStep()
+        for (v in 0..maxSpeed step ms) cv.drawText(v.toString(), left + (right - left) * v / maxSpeed.toFloat(), top + barH + 20f * dp, p)
+    }
+
+    // 6. 圓點矩陣：圓點沿弧線點亮
+    private fun drawDots(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r * 0.97f)
+        val n = 45
+        val lim = curLimit()
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL
+        for (i in 0 until n) {
+            val f = (i + 0.5f) / n
+            val deg = startAngle + sweep * f
+            val lit = f * maxSpeed <= shown
+            val isLimit = lim != null && lim >= i.toFloat() / n * maxSpeed && lim < (i + 1f) / n * maxSpeed
+            p.color = when { isLimit -> Color.parseColor("#FB8C00"); lit -> accent(); else -> Color.parseColor("#CFD8DC") }
+            val rad = if (lit || isLimit) r * 0.045f else r * 0.028f
+            cv.drawCircle(px(cx, r * 0.82f, deg), py(cy, r * 0.82f, deg), rad, p)
+        }
+        p.color = Color.parseColor("#ECEFF1")
+        for (i in 0 until n) {
+            val deg = startAngle + sweep * (i + 0.5f) / n
+            cv.drawCircle(px(cx, r * 0.68f, deg), py(cy, r * 0.68f, deg), r * 0.015f, p)
+        }
+        drawNumber(cv, cx, cy + r * 0.2f, r * 0.52f, dp, false)
+    }
+
+    // 7. 水波：圓內水位隨速度上升
+    private fun drawLiquid(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        val R = r * 0.94f
+        disk(cv, cx, cy, R)
+        val level = (shown / maxSpeed).coerceIn(0f, 1f)
+        val yTop = cy + R - 2f * R * level
+        val phase = (System.currentTimeMillis() % 2400L) / 2400f * 2f * Math.PI.toFloat()
+        val clip = Path(); clip.addCircle(cx, cy, R, Path.Direction.CW)
+        cv.save(); cv.clipPath(clip)
+        val wave = Path()
+        wave.moveTo(cx - R, cy + R)
+        var x = cx - R
+        while (x <= cx + R) {
+            wave.lineTo(x, yTop + sin((x - cx) / R * 2f * Math.PI.toFloat() + phase) * R * 0.035f)
+            x += 4f
+        }
+        wave.lineTo(cx + R, cy + R); wave.close()
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL
+        p.color = (accent() and 0x00FFFFFF) or 0x66000000
+        cv.drawPath(wave, p)
+        curLimit()?.let {
+            val ly = cy + R - 2f * R * it / maxSpeed.toFloat()
+            p.color = Color.parseColor("#FB8C00"); p.style = Paint.Style.STROKE; p.strokeWidth = 3f * dp
+            p.pathEffect = DashPathEffect(floatArrayOf(10f * dp, 6f * dp), 0f)
+            cv.drawLine(cx - R, ly, cx + R, ly, p)
+        }
+        cv.restore()
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = r * 0.04f; p.color = accent()
+        cv.drawCircle(cx, cy, R, p)
+        drawNumber(cv, cx, cy + r * 0.17f, r * 0.5f, dp, false)
+    }
+
+    // 8. 扇形：實心扇形隨速度展開
+    private fun drawPie(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r * 0.97f)
+        val R = r * 0.9f
+        val oval = RectF(cx - R, cy - R, cx + R, cy + R)
+        if (shown > 0.5f) {
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL
+            p.shader = RadialGradient(cx, cy, R, (accent() and 0x00FFFFFF) or 0x22000000, (accent() and 0x00FFFFFF) or 0xCC000000.toInt(), Shader.TileMode.CLAMP)
+            cv.drawArc(oval, startAngle, sweep * shown / maxSpeed, true, p)
+        }
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2f * dp; p.color = Color.parseColor("#B0BEC5")
+        cv.drawArc(oval, startAngle, sweep, true, p)
+        drawTicks(cv, cx, cy, R, R * 0.9f, R * 0.94f, R * 0.8f, "#37474F", "#90A4AE", "#263238", dp)
+        limitMark(cv, cx, cy, R * 1.0f, R * 0.84f, dp)
+        p.reset(); p.isAntiAlias = true; p.color = Color.WHITE
+        p.setShadowLayer(r * 0.05f, 0f, r * 0.02f, Color.parseColor("#40203040"))
+        cv.drawCircle(cx, cy, r * 0.46f, p); p.clearShadowLayer()
+        drawNumber(cv, cx, cy + r * 0.12f, r * 0.34f, dp, false, r * 0.2f)
+    }
+
+    // 9. 數位液晶：LCD 面板 + 分段條（非圓形）
+    private fun drawLcd(cv: Canvas, dp: Float) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val pw = w - 32f * dp
+        val ph = min(h - 32f * dp, pw * 0.7f)
+        val l = (w - pw) / 2f; val t = (h - ph) / 2f
+        val rect = RectF(l, t, l + pw, t + ph)
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL
+        p.shader = LinearGradient(0f, t, 0f, t + ph, Color.parseColor("#E8F5E9"), Color.parseColor("#C5E1A5"), Shader.TileMode.CLAMP)
+        p.setShadowLayer(8f * dp, 0f, 4f * dp, Color.parseColor("#40203040"))
+        cv.drawRoundRect(rect, 18f * dp, 18f * dp, p); p.clearShadowLayer(); p.shader = null
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f * dp; p.color = Color.parseColor("#9CCC65")
+        cv.drawRoundRect(rect, 18f * dp, 18f * dp, p)
+        // 限速文字
+        p.style = Paint.Style.FILL; p.typeface = Typeface.MONOSPACE; p.textSize = 13f * dp
+        p.color = Color.parseColor("#33691E"); p.textAlign = Paint.Align.LEFT
+        cv.drawText("LIMIT " + (curLimit()?.toString() ?: "--"), l + 16f * dp, t + 28f * dp, p)
+        p.textAlign = Paint.Align.RIGHT
+        cv.drawText("km/h", l + pw - 16f * dp, t + 28f * dp, p)
+        // 大數字
+        val size = min(pw * 0.34f, ph * 0.42f)
+        p.typeface = numberTypeface(); p.textAlign = Paint.Align.CENTER; p.textSize = size
+        p.color = if (isOver()) red else Color.BLACK
+        cv.drawText(numberValue().toString(), w / 2f, t + ph * 0.58f, p)
+        // 分段條
+        val n = 25
+        val gap = 4f * dp
+        val bw = (pw - 32f * dp - gap * (n - 1)) / n
+        val by = t + ph - 40f * dp
+        val lim = curLimit()
+        p.style = Paint.Style.FILL
+        for (i in 0 until n) {
+            val x = l + 16f * dp + i * (bw + gap)
+            val isLimit = lim != null && lim >= i.toFloat() / n * maxSpeed && lim < (i + 1f) / n * maxSpeed
+            p.color = when { isLimit -> Color.parseColor("#FB8C00"); (i + 0.5f) / n * maxSpeed <= shown -> accent(); else -> Color.parseColor("#AED581") }
+            cv.drawRoundRect(RectF(x, by, x + bw, by + 24f * dp), 3f * dp, 3f * dp, p)
+        }
+    }
+
+    // 10. 雷達：掃描扇面隨速度擴大
+    private fun drawRadar(cv: Canvas, cx: Float, cy: Float, r: Float, dp: Float) {
+        disk(cv, cx, cy, r * 0.97f)
+        val R = r * 0.9f
+        val oval = RectF(cx - R, cy - R, cx + R, cy + R)
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * dp; p.color = Color.parseColor("#CFD8DC")
+        for (k in 1..4) cv.drawCircle(cx, cy, R * k / 4f, p)
+        cv.drawLine(cx - R, cy, cx + R, cy, p); cv.drawLine(cx, cy - R, cx, cy + R, p)
+        if (shown > 0.5f) {
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL
+            p.color = (accent() and 0x00FFFFFF) or 0x40000000
+            cv.drawArc(oval, startAngle, sweep * shown / maxSpeed, true, p)
+            val deg = angle(shown)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3f * dp; p.strokeCap = Paint.Cap.ROUND; p.color = accent()
+            p.setShadowLayer(8f * dp, 0f, 0f, (accent() and 0x00FFFFFF) or 0x99000000.toInt())
+            cv.drawLine(cx, cy, px(cx, R, deg), py(cy, R, deg), p); p.clearShadowLayer()
+        }
+        drawTicks(cv, cx, cy, R * 1.0f, R * 0.92f, R * 0.96f, R * 0.83f, "#37474F", "#90A4AE", "#455A64", dp)
+        limitMark(cv, cx, cy, R * 1.04f, R * 0.88f, dp)
+        p.reset(); p.isAntiAlias = true; p.color = (Color.WHITE and 0x00FFFFFF) or 0xE6000000.toInt()
+        cv.drawCircle(cx, cy, r * 0.42f, p)
+        drawNumber(cv, cx, cy + r * 0.1f, r * 0.32f, dp, false, r * 0.19f)
     }
 }
