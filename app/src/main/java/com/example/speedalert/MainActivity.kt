@@ -26,11 +26,11 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("s", MODE_PRIVATE)
         tol.setText(prefs.getInt("tol", 0).toString())
 
-        SpeedService.listener = { kmh, lim, est, over, off ->
+        SpeedService.listener = { kmh, lim, src, over ->
             speed.text = kmh.toString()
             speed.setTextColor(if (over) Color.RED else Color.GRAY)
             limit.text = "限速：" + (lim?.toString() ?: "--")
-            status.text = if (lim == null) "查無限速資料" else if (off) "（公路總局省道速限）" else if (est) "（依道路類型估計）" else "（OpenStreetMap）"
+            status.text = src
         }
         refresh()
         btn.setOnClickListener {

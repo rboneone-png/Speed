@@ -27,13 +27,12 @@ class SpeedService : Service() {
     private var tts: TextToSpeech? = null
     private var tone: ToneGenerator? = null
     private var limit: Int? = null
-    private var estimated = false
-    private var official = false
+    private var source = ""
     private var querying = false
     private var lastAlert = 0L
 
     companion object {
-        @Volatile var listener: ((speedKmh: Int, limit: Int?, estimated: Boolean, over: Boolean, official: Boolean) -> Unit)? = null
+        @Volatile var listener: ((speedKmh: Int, limit: Int?, source: String, over: Boolean) -> Unit)? = null
         @Volatile var running = false
     }
 
@@ -62,7 +61,7 @@ class SpeedService : Service() {
         if (!querying) {
             querying = true
             io.execute {
-                repo.query(loc.latitude, loc.longitude)?.let { limit = it.limit; estimated = it.estimated; official = it.official }
+                repo.query(loc.latitude, loc.longitude)?.let { limit = it.limit; source = it.source }
                 querying = false
             }
         }
@@ -74,7 +73,7 @@ class SpeedService : Service() {
             tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
             tts?.speak("您已超速，限速 $lim", TextToSpeech.QUEUE_ADD, null, "over")
         }
-        main.post { listener?.invoke(kmh, lim, estimated, over, official) }
+        main.post { listener?.invoke(kmh, lim, source, over) }
     }
 
     override fun onDestroy() {

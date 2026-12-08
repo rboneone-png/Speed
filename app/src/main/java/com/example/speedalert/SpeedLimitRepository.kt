@@ -6,17 +6,19 @@ import java.net.URL
 import java.net.URLEncoder
 import kotlin.math.abs
 
-/** 以 OpenStreetMap Overpass API 查詢目前位置道路的 maxspeed。 */
+/**
+ * 限速查詢優先順序：
+ * 省道牌面 > 臺北市表列路段 > OSM maxspeed > 國道路線代表值 > 臺北市法定 50 > 道路類型估計
+ */
 class SpeedLimitRepository(private val official: OfficialLimits) {
-    data class Result(val limit: Int?, val estimated: Boolean, val official: Boolean = false)
+    data class Result(val limit: Int?, val source: String)
 
     private var lastLat = 0.0
     private var lastLon = 0.0
     private var cached: Result? = null
 
     fun query(lat: Double, lon: Double): Result? {
-        official.nearest(lat, lon)?.let { return Result(it, false, true) }
-        // 移動未達約 ~40 公尺就沿用快取，減少請求
+        official.nearest(lat, lon)?.let { return Result(it, "公路總局省道速限") }
         cached?.let {
             if (abs(lat - lastLat) < 0.0004 && abs(lon - lastLon) < 0.0004) return it
         }
@@ -28,18 +30,22 @@ class SpeedLimitRepository(private val official: OfficialLimits) {
             conn.setRequestProperty("User-Agent", "SpeedAlertApp/0.1")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val els = JSONObject(body).getJSONArray("elements")
-            var fallback: Int? = null
-            var result: Result? = null
-            for (i in 0 until els.length()) {
-                val tags = els.getJSONObject(i).optJSONObject("tags") ?: continue
-                val ms = parse(tags.optString("maxspeed"))
-                if (ms != null) { result = Result(ms, false); break }
-                if (fallback == null) fallback = defaultFor(tags.optString("highway"))
+            val ways = (0 until els.length()).mapNotNull { i ->
+                els.getJSONObject(i).optJSONObject("tags")?.let { t ->
+                    t.keys().asSequence().associateWith { k -> t.optString(k) }
+                }
             }
-            (result ?: Result(fallback, true)).also {
-                cached = it; lastLat = lat; lastLon = lon
-            }
+            decide(ways, lat, lon).also { cached = it; lastLat = lat; lastLon = lon }
         } catch (e: Exception) { cached }
+    }
+
+    private fun decide(ways: List<Map<String, String>>, lat: Double, lon: Double): Result {
+        for (t in ways) RoadRules.taipeiListed(t, lat, lon)?.let { return Result(it, "臺北市速限表") }
+        for (t in ways) parse(t["maxspeed"] ?: "")?.let { return Result(it, "OpenStreetMap") }
+        for (t in ways) RoadRules.nationalDefault(t)?.let { return Result(it, "國道路線代表值，依現場標誌") }
+        for (t in ways) RoadRules.taipeiLegal(t, lat, lon)?.let { return Result(it, "臺北市法定速限") }
+        for (t in ways) defaultFor(t["highway"] ?: "")?.let { return Result(it, "依道路類型估計") }
+        return Result(null, "查無限速資料")
     }
 
     private fun parse(s: String): Int? {
@@ -48,9 +54,7 @@ class SpeedLimitRepository(private val official: OfficialLimits) {
         return if (s.contains("mph")) (n * 1.609).toInt() else n
     }
 
-    // OSM 無標註時的預設值，參考台灣《道路交通安全規則》第93條：
-    // 國道 100（本 App 取保守值）、快速公路 80~90、市區一般道路 50、住宅巷道 30。
-    // 僅為估計，實際以路牌為準。
+    // 參考《道路交通安全規則》第93條的粗略估計，實際以路牌為準。
     private fun defaultFor(h: String): Int? = when (h) {
         "motorway" -> 100
         "motorway_link" -> 60
