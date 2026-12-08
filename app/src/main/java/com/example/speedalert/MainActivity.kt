@@ -10,7 +10,10 @@ import android.widget.EditText
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Spinner
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -33,9 +36,11 @@ class MainActivity : AppCompatActivity() {
             sign.text = lim?.toString() ?: "--"
             status.text = src
         }
+        applyGaugePrefs(gauge)
+        gauge.post { gauge.playSweep() } // 開啟 App 時先跑一次全速動畫
         refresh()
 
-        findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings() }
+        findViewById<android.view.View>(R.id.settings).setOnClickListener { showSettings(gauge) }
 
         btn.setOnClickListener {
             if (SpeedService.running) {
@@ -49,7 +54,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSettings() {
+    private fun applyGaugePrefs(g: GaugeView) {
+        val pr = getSharedPreferences("s", MODE_PRIVATE)
+        g.configure(pr.getInt("style", 0), pr.getInt("max", GaugeView.DEFAULT_MAX),
+            pr.getInt("hue", GaugeView.DEFAULT_HUE), pr.getInt("font", 0))
+    }
+
+    private fun showSettings(gauge: GaugeView) {
         val prefs = getSharedPreferences("s", MODE_PRIVATE)
         val dp = resources.displayMetrics.density
         val pad = (20 * dp).toInt()
@@ -64,6 +75,44 @@ class MainActivity : AppCompatActivity() {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, AlertPlayer.NAMES)
             setSelection(prefs.getInt("sound", AlertPlayer.DEFAULT).coerceIn(0, AlertPlayer.NAMES.size - 1))
         }
+        val maxSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                GaugeView.MAXES.map { "$it km/h" })
+            setSelection(GaugeView.MAXES.indexOf(prefs.getInt("max", GaugeView.DEFAULT_MAX)).coerceAtLeast(0))
+        }
+        val styleSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, GaugeView.STYLES)
+            setSelection(prefs.getInt("style", 0).coerceIn(0, GaugeView.STYLES.size - 1))
+        }
+        val fontSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, GaugeView.FONTS)
+            setSelection(prefs.getInt("font", 0).coerceIn(0, GaugeView.FONTS.size - 1))
+        }
+        val hueBar = SeekBar(this).apply {
+            max = 360
+            progress = prefs.getInt("hue", GaugeView.DEFAULT_HUE)
+            splitTrack = false
+            progressDrawable = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 1f, 0.9f)) }
+            ).apply { cornerRadius = 8 * dp; setSize(0, (10 * dp).toInt()) }
+        }
+        // 即時預覽：選項一變動，主畫面的儀表立刻套用
+        fun preview() = gauge.configure(styleSpinner.selectedItemPosition,
+            GaugeView.MAXES[maxSpinner.selectedItemPosition], hueBar.progress, fontSpinner.selectedItemPosition)
+        val sel = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = preview()
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        maxSpinner.onItemSelectedListener = sel
+        styleSpinner.onItemSelectedListener = sel
+        fontSpinner.onItemSelectedListener = sel
+        hueBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, v: Int, fromUser: Boolean) = preview()
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        gauge.setDemo(true)
         val test = Button(this).apply {
             text = "▶ 試聽"
             setOnClickListener { player.play(spinner.selectedItemPosition, 50) }
@@ -93,6 +142,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
             addView(label("容許超速（超過限速多少 km/h 才警報，0 表示一超速就警報）"))
             addView(input)
+            addView(label("儀表最高速度"))
+            addView(maxSpinner)
+            addView(label("儀表格式"))
+            addView(styleSpinner)
+            addView(label("速度字型"))
+            addView(fontSpinner)
+            addView(label("儀表顏色"))
+            addView(hueBar)
             addView(label("警報聲"))
             addView(spinner)
             addView(test)
@@ -107,10 +164,14 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit()
                     .putInt("tol", input.text.toString().toIntOrNull()?.coerceIn(0, 50) ?: 0)
                     .putInt("sound", spinner.selectedItemPosition)
+                    .putInt("max", GaugeView.MAXES[maxSpinner.selectedItemPosition])
+                    .putInt("style", styleSpinner.selectedItemPosition)
+                    .putInt("font", fontSpinner.selectedItemPosition)
+                    .putInt("hue", hueBar.progress)
                     .apply()
             }
             .setNegativeButton("取消", null)
-            .setOnDismissListener { player.release() }
+            .setOnDismissListener { player.release(); gauge.setDemo(false); applyGaugePrefs(gauge) }
             .show()
     }
 
