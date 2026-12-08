@@ -12,6 +12,15 @@ android {
         versionCode = 1
         versionName = "0.1"
     }
+    signingConfigs {
+        // 固定的除錯金鑰：各次建置簽章一致，APK 才能互相覆蓋更新
+        getByName("debug") {
+            storeFile = file("speedalert-debug.keystore")
+            storePassword = "android"
+            keyAlias = "speedalert"
+            keyPassword = "android"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
