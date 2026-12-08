@@ -27,4 +27,7 @@ class SettingsStore(ctx: Context) {
     var keepScreenOn: Boolean
         get() = sp.getBoolean("keepOn", false)
         set(v) = sp.edit().putBoolean("keepOn", v).apply()
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) = sp.edit().putBoolean("onboarded", v).apply()
 }

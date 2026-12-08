@@ -35,7 +35,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         applyGaugePrefs(gauge)
-        gauge.post { gauge.playSweep() } // 開啟 App 時先跑一次全速動畫
+        if (savedInstanceState == null) {
+            gauge.post { gauge.playSweep() } // 開啟 App 時先跑一次全速動畫（旋轉螢幕不重播）
+            showOnboardingOnce()
+        }
 
         // 訂閱服務狀態：畫面只負責顯示，不直接依賴服務
         lifecycleScope.launch {
@@ -77,6 +80,26 @@ class MainActivity : AppCompatActivity() {
         g.configure(settings.style, settings.maxSpeed, settings.hue, settings.font)
     }
 
+    /** 第一次開啟時說明需要的權限，並引導關閉電池最佳化，避免鎖屏後警報中斷。 */
+    private fun showOnboardingOnce() {
+        if (settings.onboarded) return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("使用前說明")
+            .setMessage(
+                "1. 需要「定位」權限來取得車速與位置。\n" +
+                "2. 需要「通知」權限，讓警報在背景與鎖屏時持續執行。\n" +
+                "3. 建議把本 App 的電池使用設為「不受限制」，否則部分手機鎖屏後會中斷警報。\n" +
+                "4. 限速資料僅供參考，行車請以現場標誌為準。"
+            )
+            .setPositiveButton("我知道了") { _, _ -> settings.onboarded = true }
+            .setNeutralButton("開啟電池設定") { _, _ ->
+                settings.onboarded = true
+                try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (e: Exception) {}
+            }
+            .setCancelable(false)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         applyGaugePrefs(findViewById(R.id.gauge))
@@ -89,6 +112,8 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(rc, p, r)
         if (r.isNotEmpty() && r[0] == 0) {
             ContextCompat.startForegroundService(this, Intent(this, SpeedService::class.java))
+        } else {
+            android.widget.Toast.makeText(this, "需要定位權限才能偵測車速", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
