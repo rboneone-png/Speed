@@ -47,14 +47,18 @@ class SpeedLimitRepository {
         return if (s.contains("mph")) (n * 1.609).toInt() else n
     }
 
-    // OSM 無標註時的粗略預設值（僅供參考，請依實際路牌為準）
+    // OSM 無標註時的預設值，參考台灣《道路交通安全規則》第93條：
+    // 國道 100（本 App 取保守值）、快速公路 80~90、市區一般道路 50、住宅巷道 30。
+    // 僅為估計，實際以路牌為準。
     private fun defaultFor(h: String): Int? = when (h) {
         "motorway" -> 100
-        "trunk" -> 70
+        "motorway_link" -> 60
+        "trunk" -> 80
         "primary" -> 60
         "secondary" -> 50
-        "tertiary", "unclassified" -> 40
-        "residential", "living_street" -> 30
+        "tertiary", "unclassified" -> 50
+        "residential" -> 40
+        "living_street", "service" -> 30
         else -> null
     }
 }

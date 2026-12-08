@@ -5,8 +5,6 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
@@ -14,14 +12,18 @@ import android.os.IBinder
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.location.*
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class SpeedService : Service(), LocationListener {
+class SpeedService : Service() {
     private val repo = SpeedLimitRepository()
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var lm: LocationManager
+    private lateinit var fused: FusedLocationProviderClient
+    private val callback = object : LocationCallback() {
+        override fun onLocationResult(r: LocationResult) { r.lastLocation?.let { onLocationChanged(it) } }
+    }
     private var tts: TextToSpeech? = null
     private var tone: ToneGenerator? = null
     private var limit: Int? = null
@@ -46,13 +48,15 @@ class SpeedService : Service(), LocationListener {
         startForeground(1, n)
         tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts?.language = Locale.TAIWAN }
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
-        lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
+        fused = LocationServices.getFusedLocationProviderClient(this)
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+            .setMinUpdateIntervalMillis(500L).build()
+        fused.requestLocationUpdates(req, callback, Looper.getMainLooper())
         running = true
         return START_STICKY
     }
 
-    override fun onLocationChanged(loc: Location) {
+    private fun onLocationChanged(loc: Location) {
         val kmh = (loc.speed * 3.6f).toInt()
         if (!querying) {
             querying = true
@@ -74,7 +78,7 @@ class SpeedService : Service(), LocationListener {
 
     override fun onDestroy() {
         running = false
-        lm.removeUpdates(this)
+        fused.removeLocationUpdates(callback)
         tts?.shutdown(); tone?.release(); io.shutdown()
         super.onDestroy()
     }
