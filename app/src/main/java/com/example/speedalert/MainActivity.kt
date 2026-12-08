@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -48,21 +50,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettings() {
         val prefs = getSharedPreferences("s", MODE_PRIVATE)
+        val dp = resources.displayMetrics.density
+        val pad = (20 * dp).toInt()
+        val player = AlertPlayer(this)
+
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "容許超速（km/h）"
             setText(prefs.getInt("tol", 0).toString())
         }
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, AlertPlayer.NAMES)
+            setSelection(prefs.getInt("sound", AlertPlayer.DEFAULT).coerceIn(0, AlertPlayer.NAMES.size - 1))
+        }
+        val test = Button(this).apply {
+            text = "▶ 試聽"
+            setOnClickListener { player.play(spinner.selectedItemPosition, 50) }
+        }
+        fun label(t: String) = TextView(this).apply { text = t; setPadding(0, pad / 2, 0, 0) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(label("容許超速（超過限速多少 km/h 才警報，0 表示一超速就警報）"))
+            addView(input)
+            addView(label("警報聲"))
+            addView(spinner)
+            addView(test)
+        }
         AlertDialog.Builder(this)
             .setTitle("設定")
-            .setMessage("超過限速多少 km/h 才警報（0 表示一超速就警報）")
             .setView(box)
             .setPositiveButton("儲存") { _, _ ->
-                prefs.edit().putInt("tol", input.text.toString().toIntOrNull()?.coerceIn(0, 50) ?: 0).apply()
+                prefs.edit()
+                    .putInt("tol", input.text.toString().toIntOrNull()?.coerceIn(0, 50) ?: 0)
+                    .putInt("sound", spinner.selectedItemPosition)
+                    .apply()
             }
             .setNegativeButton("取消", null)
+            .setOnDismissListener { player.release() }
             .show()
     }
 
