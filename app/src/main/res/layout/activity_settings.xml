@@ -32,6 +32,8 @@
                 <TextView style="@style/SettingsLabel" android:text="容許超速（km/h，0 表示一超速就警報）" />
                 <EditText android:id="@+id/tolerance" android:inputType="number" android:maxLength="2"
                     android:hint="0" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView style="@style/SettingsLabel" android:text="警報間隔（超速時每隔幾秒響一次提示音）" />
+                <Spinner android:id="@+id/alertInterval" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 <TextView style="@style/SettingsLabel" android:text="警報聲" />
                 <Spinner android:id="@+id/sound" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 <Button android:id="@+id/test" android:text="▶ 試聽"

@@ -30,4 +30,8 @@ class SettingsStore(ctx: Context) {
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)
         set(v) = sp.edit().putBoolean("onboarded", v).apply()
+    /** 超速時每隔幾秒響一次提示音。 */
+    var alertIntervalSec: Int
+        get() = sp.getInt("alertSec", AlertPlayer.DEFAULT_INTERVAL)
+        set(v) = sp.edit().putInt("alertSec", v).apply()
 }

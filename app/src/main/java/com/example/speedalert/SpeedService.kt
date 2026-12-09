@@ -71,7 +71,7 @@ class SpeedService : Service() {
         val tol = settings.tolerance
         val lim = limit
         val over = lim != null && kmh > lim + tol
-        if (over && System.currentTimeMillis() - lastAlert > 4000) {
+        if (over && System.currentTimeMillis() - lastAlert >= settings.alertIntervalSec * 1000L) {
             lastAlert = System.currentTimeMillis()
             player?.play(settings.sound, lim)
         }

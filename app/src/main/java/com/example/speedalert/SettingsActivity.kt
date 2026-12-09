@@ -51,6 +51,7 @@ class SettingsActivity : AppCompatActivity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
         }
+        spinner(R.id.alertInterval, AlertPlayer.INTERVALS.map { "每 $it 秒" }, AlertPlayer.INTERVALS.indexOf(st.alertIntervalSec)) { st.alertIntervalSec = AlertPlayer.INTERVALS[it] }
         val sound = spinner(R.id.sound, AlertPlayer.NAMES, st.sound) { st.sound = it }
         findViewById<Button>(R.id.test).setOnClickListener { player.play(sound.selectedItemPosition, 50) }
 

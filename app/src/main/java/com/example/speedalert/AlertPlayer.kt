@@ -15,6 +15,8 @@ class AlertPlayer(private val ctx: Context) {
     companion object {
         val NAMES = listOf("短嗶聲", "雙嗶聲", "警報聲", "急促警示", "系統鬧鐘鈴聲", "語音播報", "警報聲＋語音")
         const val DEFAULT = 6
+        val INTERVALS = listOf(2, 3, 5, 8, 10, 15, 20, 30)
+        const val DEFAULT_INTERVAL = 5
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -58,7 +60,7 @@ class AlertPlayer(private val ctx: Context) {
     private fun speak(limit: Int?) {
         if (!ttsReady) return
         val text = if (limit != null) "您已超速，限速 $limit" else "您已超速"
-        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "over")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "over")
     }
 
     fun release() {
