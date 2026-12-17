@@ -21,6 +21,7 @@ class AlertPlayer(private val ctx: Context) {
 
     private val handler = Handler(Looper.getMainLooper())
     private var tone: ToneGenerator? = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+    private var toneVol = 100
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
@@ -37,30 +38,39 @@ class AlertPlayer(private val ctx: Context) {
         }
     }
 
-    fun play(option: Int, limit: Int?) {
+    /** [volumePct]：10~100，為 App 內的增益，實際大小仍受手機「鬧鐘音量」影響。 */
+    fun play(option: Int, limit: Int?, volumePct: Int = 100) {
+        val vol = volumePct.coerceIn(10, 100)
+        if (vol != toneVol) {
+            tone?.release()
+            tone = try { ToneGenerator(AudioManager.STREAM_ALARM, vol) } catch (e: Exception) { null }
+            toneVol = vol
+        }
         when (option) {
             0 -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
             1 -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 500)
             2 -> tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
             3 -> tone?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1000)
-            4 -> ringtone()
-            5 -> speak(limit)
-            else -> { tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600); speak(limit) }
+            4 -> ringtone(vol)
+            5 -> speak(limit, vol)
+            else -> { tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600); speak(limit, vol) }
         }
     }
 
-    private fun ringtone() {
+    private fun ringtone(vol: Int) {
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: return
         val r = RingtoneManager.getRingtone(ctx, uri) ?: return
         r.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        if (android.os.Build.VERSION.SDK_INT >= 28) r.volume = vol / 100f
         r.play()
         handler.postDelayed({ if (r.isPlaying) r.stop() }, 1500)
     }
 
-    private fun speak(limit: Int?) {
+    private fun speak(limit: Int?, vol: Int) {
         if (!ttsReady) return
         val text = if (limit != null) "您已超速，限速 $limit" else "您已超速"
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "over")
+        val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol / 100f) }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "over")
     }
 
     fun release() {

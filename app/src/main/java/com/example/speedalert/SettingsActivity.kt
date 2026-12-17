@@ -11,6 +11,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -53,7 +54,19 @@ class SettingsActivity : AppCompatActivity() {
         }
         spinner(R.id.alertInterval, AlertPlayer.INTERVALS.map { "每 $it 秒" }, AlertPlayer.INTERVALS.indexOf(st.alertIntervalSec)) { st.alertIntervalSec = AlertPlayer.INTERVALS[it] }
         val sound = spinner(R.id.sound, AlertPlayer.NAMES, st.sound) { st.sound = it }
-        findViewById<Button>(R.id.test).setOnClickListener { player.play(sound.selectedItemPosition, 50) }
+        val volText = findViewById<TextView>(R.id.volumeText)
+        findViewById<SeekBar>(R.id.volume).apply {
+            progress = st.alertVolume; volText.text = "${st.alertVolume}%"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, v: Int, fromUser: Boolean) {
+                    val vol = v.coerceIn(10, 100)
+                    st.alertVolume = vol; volText.text = "$vol%"
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        findViewById<Button>(R.id.test).setOnClickListener { player.play(sound.selectedItemPosition, 50, st.alertVolume) }
 
         // 儀表
         spinner(R.id.maxSpeed, GaugeView.MAXES.map { "$it km/h" }, GaugeView.MAXES.indexOf(st.maxSpeed)) { st.maxSpeed = GaugeView.MAXES[it] }
