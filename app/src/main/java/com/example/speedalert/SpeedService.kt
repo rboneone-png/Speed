@@ -73,7 +73,7 @@ class SpeedService : Service() {
         val over = lim != null && kmh > lim + tol
         if (over && System.currentTimeMillis() - lastAlert >= settings.alertIntervalSec * 1000L) {
             lastAlert = System.currentTimeMillis()
-            player?.play(settings.sound, lim)
+            player?.play(settings.sound, lim, settings.alertVolume)
         }
         lastFix = System.currentTimeMillis()
         val weak = loc.hasAccuracy() && loc.accuracy > 50f

@@ -43,4 +43,8 @@ class SettingsStore(ctx: Context) {
     var alertIntervalSec: Int
         get() = sp.getInt("alertSec", AlertPlayer.DEFAULT_INTERVAL)
         set(v) = sp.edit().putInt("alertSec", v).apply()
+    /** 警報音量（10~100%）。 */
+    var alertVolume: Int
+        get() = sp.getInt("alertVol", 100).coerceIn(10, 100)
+        set(v) = sp.edit().putInt("alertVol", v.coerceIn(10, 100)).apply()
 }

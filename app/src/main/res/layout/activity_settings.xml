@@ -36,6 +36,15 @@
                 <Spinner android:id="@+id/alertInterval" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 <TextView style="@style/SettingsLabel" android:text="警報聲" />
                 <Spinner android:id="@+id/sound" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView style="@style/SettingsLabel" android:text="警報音量（相對於手機的鬧鐘音量）" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <SeekBar android:id="@+id/volume" android:max="100"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+                    <TextView android:id="@+id/volumeText" android:text="100%" android:textColor="#263238"
+                        android:minWidth="48dp" android:gravity="end"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
                 <Button android:id="@+id/test" android:text="▶ 試聽"
                     android:layout_width="match_parent" android:layout_height="wrap_content" />
             </LinearLayout>
