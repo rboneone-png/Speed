@@ -36,7 +36,7 @@ class MainActivity : AppCompatActivity() {
 
         applyGaugePrefs(gauge)
         if (savedInstanceState == null) {
-            gauge.post { gauge.playSweep() } // 開啟 App 時先跑一次全速動畫（旋轉螢幕不重播）
+            if (settings.introMs > 0) gauge.post { gauge.playSweep(settings.introMs.toLong()) } // 開啟 App 時先跑一次全速動畫（旋轉螢幕不重播）
             showOnboardingOnce()
         }
 
@@ -66,7 +66,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settings).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
 
         // 結束：停止警報服務並關閉 App
-        findViewById<Button>(R.id.exit).setOnClickListener {
+        findViewById<android.view.View>(R.id.exit).setOnClickListener {
             stopService(Intent(this, SpeedService::class.java))
             finishAndRemoveTask()
         }
@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyGaugePrefs(g: GaugeView) {
-        g.configure(settings.style, settings.maxSpeed, settings.hue, settings.font)
+        g.configure(settings.style, settings.maxSpeed, settings.accent, settings.font)
     }
 
     /** 第一次開啟時說明需要的權限，並引導關閉電池最佳化，避免鎖屏後警報中斷。 */

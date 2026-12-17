@@ -10,7 +10,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.SeekBar
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -28,7 +28,7 @@ class SettingsActivity : AppCompatActivity() {
         val dp = resources.displayMetrics.density
 
         val preview = findViewById<GaugeView>(R.id.gaugePreview)
-        fun refreshPreview() = preview.configure(st.style, st.maxSpeed, st.hue, st.font)
+        fun refreshPreview() = preview.configure(st.style, st.maxSpeed, st.accent, st.font)
         refreshPreview(); preview.setDemo(true)
         findViewById<View>(R.id.back).setOnClickListener { finish() }
 
@@ -59,17 +59,33 @@ class SettingsActivity : AppCompatActivity() {
         spinner(R.id.maxSpeed, GaugeView.MAXES.map { "$it km/h" }, GaugeView.MAXES.indexOf(st.maxSpeed)) { st.maxSpeed = GaugeView.MAXES[it] }
         spinner(R.id.style, GaugeView.STYLES, st.style) { st.style = it }
         spinner(R.id.font, GaugeView.FONTS, st.font) { st.font = it }
-        findViewById<SeekBar>(R.id.hue).apply {
-            max = 360; progress = st.hue; splitTrack = false
-            progressDrawable = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 1f, 0.9f)) }
-            ).apply { cornerRadius = 8 * dp; setSize(0, (10 * dp).toInt()) }
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, v: Int, fromUser: Boolean) { st.hue = v; refreshPreview() }
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
+        // 預設色：點選色塊即套用
+        val colorRow = findViewById<LinearLayout>(R.id.colorRow)
+        val swatches = ArrayList<View>()
+        fun refreshSwatches() {
+            swatches.forEachIndexed { i, v ->
+                val sel = GaugeView.PRESETS[i].second == st.accent
+                (v.background as GradientDrawable).setStroke(((if (sel) 4 else 1) * dp).toInt(),
+                    Color.parseColor(if (sel) "#263238" else "#B0BEC5"))
+            }
+        }
+        GaugeView.PRESETS.forEach { (name, color) ->
+            val v = View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+                layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt())
+                    .apply { setMargins((6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt()) }
+                contentDescription = name
+                setOnClickListener { st.accent = color; refreshSwatches(); refreshPreview() }
+            }
+            colorRow.addView(v); swatches.add(v)
+        }
+        refreshSwatches()
+
+        // 啟動動畫速度
+        spinner(R.id.intro, GaugeView.INTROS.map { it.first }, GaugeView.INTROS.indexOfFirst { it.second == st.introMs }) { st.introMs = GaugeView.INTROS[it].second }
+        findViewById<Button>(R.id.previewIntro).setOnClickListener {
+            val ms = st.introMs
+            if (ms > 0) preview.playSweep(ms.toLong())
         }
 
         // 圖資
