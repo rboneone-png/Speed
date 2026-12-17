@@ -65,6 +65,12 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<android.view.View>(R.id.settings).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
 
+        // 結束：停止警報服務並關閉 App
+        findViewById<Button>(R.id.exit).setOnClickListener {
+            stopService(Intent(this, SpeedService::class.java))
+            finishAndRemoveTask()
+        }
+
         btn.setOnClickListener {
             if (SpeedStateHolder.state.value.running) {
                 stopService(Intent(this, SpeedService::class.java))
