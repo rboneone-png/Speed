@@ -21,9 +21,18 @@ class SettingsStore(ctx: Context) {
     var font: Int
         get() = sp.getInt("font", 0).coerceIn(0, GaugeView.FONTS.size - 1)
         set(v) = sp.edit().putInt("font", v).apply()
-    var hue: Int
-        get() = sp.getInt("hue", GaugeView.DEFAULT_HUE)
-        set(v) = sp.edit().putInt("hue", v).apply()
+    /** 儀表主色；舊版只存色相（hue），沿用舊設定換算。 */
+    var accent: Int
+        get() {
+            if (sp.contains("accent")) return sp.getInt("accent", GaugeView.PRESETS[0].second)
+            val h = sp.getInt("hue", GaugeView.DEFAULT_HUE)
+            return if (h == GaugeView.DEFAULT_HUE) GaugeView.PRESETS[0].second else GaugeView.colorFromHue(h)
+        }
+        set(v) = sp.edit().putInt("accent", v).apply()
+    /** 啟動動畫時間（毫秒），0 表示關閉。 */
+    var introMs: Int
+        get() = sp.getInt("introMs", GaugeView.DEFAULT_INTRO_MS)
+        set(v) = sp.edit().putInt("introMs", v).apply()
     var keepScreenOn: Boolean
         get() = sp.getBoolean("keepOn", false)
         set(v) = sp.edit().putBoolean("keepOn", v).apply()

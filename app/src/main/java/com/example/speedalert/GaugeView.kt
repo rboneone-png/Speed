@@ -22,6 +22,16 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
         val MAXES = listOf(100, 120, 140, 160, 180, 200, 220, 240, 260, 300)
         const val DEFAULT_MAX = 200
         const val DEFAULT_HUE = 187
+        /** 預設色（不含紅色，避免與超速紅色混淆；橘色留給限速標記）。 */
+        val PRESETS = listOf(
+            "青藍" to Color.parseColor("#00ACC1"), "天藍" to Color.parseColor("#1E88E5"),
+            "靛藍" to Color.parseColor("#3949AB"), "紫色" to Color.parseColor("#8E24AA"),
+            "洋紅" to Color.parseColor("#D81B60"), "綠色" to Color.parseColor("#43A047"),
+            "萊姆" to Color.parseColor("#7CB342"), "金黃" to Color.parseColor("#F9A825"),
+            "石墨" to Color.parseColor("#455A64"), "黑色" to Color.parseColor("#212121")
+        )
+        val INTROS = listOf("關閉" to 0, "快（2 秒）" to 2000, "標準（3.5 秒）" to 3500, "慢（4.5 秒）" to 4500, "很慢（7 秒）" to 7000)
+        const val DEFAULT_INTRO_MS = 4500
         fun colorFromHue(h: Int): Int = Color.HSVToColor(floatArrayOf(h.toFloat().coerceIn(0f, 360f), 1f, 0.76f))
     }
 
@@ -45,11 +55,11 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
 
-    fun configure(style: Int, maxSpeed: Int, hue: Int, font: Int) {
+    fun configure(style: Int, maxSpeed: Int, color: Int, font: Int) {
         this.style = style.coerceIn(0, STYLES.size - 1)
         this.maxSpeed = maxSpeed.coerceIn(60, 400)
         this.font = font.coerceIn(0, FONTS.size - 1)
-        base = colorFromHue(hue)
+        base = color
         if (this.style == 8) { startAngle = 180f; sweep = 180f } else { startAngle = 135f; sweep = 270f }
         invalidate()
     }
@@ -66,11 +76,11 @@ class GaugeView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
     }
 
     /** 開啟 App 時：指針/外圈從 0 掃到全速再回到目前速度。 */
-    fun playSweep() {
+    fun playSweep(durationMs: Long = DEFAULT_INTRO_MS.toLong()) {
         anim?.cancel()
         sweeping = true
         anim = ValueAnimator.ofFloat(0f, maxSpeed.toFloat(), 0f).apply {
-            duration = 4500
+            duration = durationMs
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { shown = it.animatedValue as Float; invalidate() }
             addListener(object : AnimatorListenerAdapter() {
