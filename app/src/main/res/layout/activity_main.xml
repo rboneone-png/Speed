@@ -39,11 +39,20 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Button android:id="@+id/toggle" android:text="開始"
-            android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"
-            android:background="@drawable/bg_button" android:elevation="8dp" android:stateListAnimator="@null"
-            android:layout_marginTop="20dp" android:layout_marginEnd="88dp"
-            android:layout_width="match_parent" android:layout_height="72dp" />
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="72dp"
+            android:orientation="horizontal"
+            android:layout_marginTop="20dp" android:layout_marginEnd="88dp">
+            <Button android:id="@+id/toggle" android:text="開始"
+                android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"
+                android:background="@drawable/bg_button" android:elevation="8dp" android:stateListAnimator="@null"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" />
+            <Button android:id="@+id/exit" android:text="結束"
+                android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold"
+                android:background="@drawable/bg_button_exit" android:elevation="8dp" android:stateListAnimator="@null"
+                android:layout_marginStart="12dp"
+                android:layout_width="96dp" android:layout_height="match_parent" />
+        </LinearLayout>
     </LinearLayout>
 
     <ImageView android:id="@+id/warning"
